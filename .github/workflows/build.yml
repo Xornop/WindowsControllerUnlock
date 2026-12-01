@@ -58,26 +58,31 @@ jobs:
       - run: cmake -B build -A x64
       - run: cmake --build build --config Release
 
+      - name: Build apps (watcher + Settings)
+        run: |
+          dotnet build watcher\ControllerUnlock.csproj -c Release -o build\apps "-p:Version=${{ steps.version.outputs.version }}"
+          dotnet build settings\ControllerUnlockSettings.csproj -c Release -o build\apps "-p:Version=${{ steps.version.outputs.version }}"
+
       - name: Build installer
         shell: pwsh
         run: |
           $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" installer\MoonlightUnlock.iss
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" installer\ControllerUnlock.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
-      # Zip for manual installs: the DLL plus the scripts and README in one flat folder,
-      # so install.ps1 finds MoonlightUnlockCP.dll and lock-watcher.ps1 next to itself.
+      # Zip for manual installs: the DLL, both apps, the scripts and README in one flat
+      # folder, so install.ps1 finds ControllerUnlockCP.dll and ControllerUnlock.exe next to itself.
       - name: Build zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path package | Out-Null
-          Copy-Item build/Release/MoonlightUnlockCP.dll, install.ps1, setup.ps1, uninstall.ps1, lock-watcher.ps1, README.md package/
-          Compress-Archive -Path package/* -DestinationPath "dist/MoonlightUnlock-${{ steps.version.outputs.version }}.zip"
+          Copy-Item build/Release/ControllerUnlockCP.dll, build/apps/ControllerUnlock.exe, build/apps/ControllerUnlock.exe.config, build/apps/ControllerUnlockSettings.exe, build/apps/ControllerUnlockSettings.exe.config, install.ps1, uninstall.ps1, README.md package/
+          Compress-Archive -Path package/* -DestinationPath "dist/ControllerUnlock-${{ steps.version.outputs.version }}.zip"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: MoonlightUnlock
+          name: ControllerUnlock
           path: dist/*
 
   release:
@@ -89,12 +94,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: MoonlightUnlock
+          name: ControllerUnlock
           path: dist
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.build.outputs.release_tag }}
           target_commitish: ${{ github.sha }}  # creates the tag on this commit if needed
-          name: Moonlight Unlock ${{ needs.build.outputs.release_tag }}
+          name: Controller Unlock ${{ needs.build.outputs.release_tag }}
           generate_release_notes: true
           files: dist/*

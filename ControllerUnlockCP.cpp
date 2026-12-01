@@ -1,6 +1,6 @@
-// Moonlight Unlock - Windows Credential Provider
+// Controller Unlock - Windows Credential Provider
 // Reads the controller (XInput) on the lock/sign-in screen. With the right button combo
-// (within 10 s) and an active controller (= Moonlight stream) it signs in/unlocks automatically.
+// (within 10 s) while a controller is connected, it signs in/unlocks automatically.
 
 #define WIN32_NO_STATUS
 #include <windows.h>
@@ -19,14 +19,14 @@
 #include <ctime>
 #include <cstdio>
 
-// {7B1A3E2C-4F5D-4C8A-9E21-5A6D0B831CF4}
-static const GUID CLSID_MoonlightUnlock =
-    { 0x7b1a3e2c, 0x4f5d, 0x4c8a, { 0x9e, 0x21, 0x5a, 0x6d, 0x0b, 0x83, 0x1c, 0xf4 } };
+// {1F2375E8-1F16-4704-8941-CD550E534686}
+static const GUID CLSID_ControllerUnlock =
+    { 0x1f2375e8, 0x1f16, 0x4704, { 0x89, 0x41, 0xcd, 0x55, 0x0e, 0x53, 0x46, 0x86 } };
 
-static const wchar_t* kDataDir   = L"C:\\ProgramData\\MoonlightUnlock";
-static const wchar_t* kSecret    = L"C:\\ProgramData\\MoonlightUnlock\\secret.bin";
-static const wchar_t* kFlag      = L"C:\\ProgramData\\MoonlightUnlock\\unlocked.flag";
-static const wchar_t* kLog       = L"C:\\ProgramData\\MoonlightUnlock\\cp.log";
+static const wchar_t* kDataDir   = L"C:\\ProgramData\\ControllerUnlock";
+static const wchar_t* kSecret    = L"C:\\ProgramData\\ControllerUnlock\\secret.bin";
+static const wchar_t* kFlag      = L"C:\\ProgramData\\ControllerUnlock\\unlocked.flag";
+static const wchar_t* kLog       = L"C:\\ProgramData\\ControllerUnlock\\cp.log";
 static const DWORD    kWindowMs  = 10000;   // first to last button
 
 static LONG      g_cRef  = 0;
@@ -293,7 +293,7 @@ public:
     }
     IFACEMETHODIMP GetStringValue(DWORD dwFieldID, PWSTR* ppsz)
     {
-        if (dwFieldID == 0) return SHStrDupW(L"Moonlight: enter your button combo", ppsz);
+        if (dwFieldID == 0) return SHStrDupW(L"Controller: enter your button combo", ppsz);
         return E_INVALIDARG;
     }
     IFACEMETHODIMP GetBitmapValue(DWORD, HBITMAP*) { return E_NOTIMPL; }
@@ -394,7 +394,7 @@ public:
         ZeroMemory(d, sizeof(*d));
         d->dwFieldID = dwIndex;
         d->cpft = (dwIndex == 0) ? CPFT_LARGE_TEXT : CPFT_SUBMIT_BUTTON;
-        HRESULT hr = SHStrDupW(dwIndex == 0 ? L"Moonlight" : L"Unlock", &d->pszLabel);
+        HRESULT hr = SHStrDupW(dwIndex == 0 ? L"Controller Unlock" : L"Unlock", &d->pszLabel);
         if (FAILED(hr)) { CoTaskMemFree(d); return hr; }
         *ppcpfd = d;
         return S_OK;
@@ -514,7 +514,7 @@ IFACEMETHODIMP CCredential::GetSerialization(CREDENTIAL_PROVIDER_GET_SERIALIZATI
     }
 
     pcpcs->ulAuthenticationPackage = pkg;
-    pcpcs->clsidCredentialProvider = CLSID_MoonlightUnlock;
+    pcpcs->clsidCredentialProvider = CLSID_ControllerUnlock;
     pcpcs->cbSerialization = cb;
     pcpcs->rgbSerialization = pb;
     *pcpgsr = CPGSR_RETURN_CREDENTIAL_FINISHED;
@@ -560,7 +560,7 @@ private:
 
 STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void** ppv)
 {
-    if (rclsid != CLSID_MoonlightUnlock) return CLASS_E_CLASSNOTAVAILABLE;
+    if (rclsid != CLSID_ControllerUnlock) return CLASS_E_CLASSNOTAVAILABLE;
     CFactory* f = new (std::nothrow) CFactory();
     if (!f) return E_OUTOFMEMORY;
     HRESULT hr = f->QueryInterface(riid, ppv);

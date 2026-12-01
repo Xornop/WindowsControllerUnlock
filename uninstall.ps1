@@ -1,8 +1,16 @@
-# Moonlight Unlock - uninstall (run as administrator)
-$clsid = '{7B1A3E2C-4F5D-4C8A-9E21-5A6D0B831CF4}'
-Unregister-ScheduledTask -TaskName 'MoonlightUnlockWatcher' -Confirm:$false -ErrorAction SilentlyContinue
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*lock-watcher.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+# Controller Unlock - uninstall (run as administrator)
+$clsid = '{1F2375E8-1F16-4704-8941-CD550E534686}'
+$here  = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+# Remove our "start on Sunshine stream" command from Sunshine's config, if it was added.
+$settingsApp = Join-Path $here 'ControllerUnlockSettings.exe'
+if (Test-Path -LiteralPath $settingsApp) {
+    Start-Process -FilePath $settingsApp -ArgumentList '--remove-sunshine-command' -Wait -ErrorAction SilentlyContinue
+}
+
+Unregister-ScheduledTask -TaskName 'ControllerUnlockWatcher' -Confirm:$false -ErrorAction SilentlyContinue
+Get-Process -Name 'ControllerUnlock' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\$clsid" -Force -ErrorAction SilentlyContinue
 Remove-Item "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item "$env:windir\System32\MoonlightUnlockCP.dll" -Force -ErrorAction SilentlyContinue
-Write-Host 'Removed (if the DLL is still loaded, it is deleted after a restart). Your data is still in C:\ProgramData\MoonlightUnlock.'
+Remove-Item "$env:windir\System32\ControllerUnlockCP.dll" -Force -ErrorAction SilentlyContinue
+Write-Host 'Removed (if the DLL is still loaded, it is deleted after a restart). Your data is still in C:\ProgramData\ControllerUnlock.'

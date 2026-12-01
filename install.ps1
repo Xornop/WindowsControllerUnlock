@@ -1,10 +1,29 @@
-# Moonlight Unlock - install (run as administrator). Put MoonlightUnlockCP.dll and lock-watcher.ps1 in the same folder.
+# Controller Unlock - install (run as administrator).
+# Expects ControllerUnlockCP.dll and ControllerUnlock.exe in the same folder as this script.
 $ErrorActionPreference = 'Stop'
-$clsid = '{7B1A3E2C-4F5D-4C8A-9E21-5A6D0B831CF4}'
-$here  = Split-Path -Parent $MyInvocation.MyCommand.Path
-$dir   = 'C:\ProgramData\MoonlightUnlock'
+$clsid    = '{1F2375E8-1F16-4704-8941-CD550E534686}'
+$here     = Split-Path -Parent $MyInvocation.MyCommand.Path
+$dir      = 'C:\ProgramData\ControllerUnlock'
+$taskName = 'ControllerUnlockWatcher'
+$watcher  = Join-Path $here 'ControllerUnlock.exe'
 
-# Creates the data folder securely. (This function is identical in setup.ps1 and install.ps1.)
+foreach ($f in 'ControllerUnlockCP.dll', 'ControllerUnlock.exe') {
+    if (-not (Test-Path -LiteralPath (Join-Path $here $f))) { throw "$f not found next to install.ps1." }
+}
+
+# --- Remove an older "Moonlight Unlock" install (the previous name of this project) ---------------
+$oldClsid = '{7B1A3E2C-4F5D-4C8A-9E21-5A6D0B831CF4}'
+Unregister-ScheduledTask -TaskName 'MoonlightUnlockWatcher' -Confirm:$false -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*MoonlightUnlock*lock-watcher.ps1*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\$oldClsid" -Force -ErrorAction SilentlyContinue
+Remove-Item "HKLM:\SOFTWARE\Classes\CLSID\$oldClsid" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item "$env:windir\System32\MoonlightUnlockCP.dll" -Force -ErrorAction SilentlyContinue
+# Its data folder holds an encrypted copy of your password: don't leave it behind.
+if (Test-Path -LiteralPath 'C:\ProgramData\MoonlightUnlock') { cmd /c rmdir /s /q '"C:\ProgramData\MoonlightUnlock"' }
+
+# Creates the data folder securely.
 # Standard users may create files and folders in ProgramData. Therefore:
 #  - refuse if the folder is a junction/symlink or is owned by a non-administrator
 #    (a user could have created it in advance to later read or replace files in it);
@@ -57,30 +76,49 @@ function Initialize-DataDir([string]$dir) {
     }
 }
 
+
 Initialize-DataDir $dir
-Copy-Item (Join-Path $here 'MoonlightUnlockCP.dll') "$env:windir\System32\MoonlightUnlockCP.dll" -Force
-Copy-Item (Join-Path $here 'lock-watcher.ps1') (Join-Path $dir 'lock-watcher.ps1') -Force
-# Users may read the script (the watcher runs as you), not change it
-icacls (Join-Path $dir 'lock-watcher.ps1') /grant '*S-1-5-32-545:(RX)' | Out-Null
+# A flag left over from an earlier install would make the watcher lock the PC right away.
+Remove-Item -LiteralPath (Join-Path $dir 'unlocked.flag') -Force -ErrorAction SilentlyContinue
+
+# --- Credential provider -------------------------------------------------------------------------
+Copy-Item (Join-Path $here 'ControllerUnlockCP.dll') "$env:windir\System32\ControllerUnlockCP.dll" -Force
 
 $k1 = "HKLM:\SOFTWARE\Classes\CLSID\$clsid"
 New-Item -Path $k1 -Force | Out-Null
-Set-ItemProperty -Path $k1 -Name '(default)' -Value 'MoonlightUnlock'
+Set-ItemProperty -Path $k1 -Name '(default)' -Value 'ControllerUnlock'
 New-Item -Path "$k1\InprocServer32" -Force | Out-Null
-Set-ItemProperty -Path "$k1\InprocServer32" -Name '(default)' -Value "$env:windir\System32\MoonlightUnlockCP.dll"
+Set-ItemProperty -Path "$k1\InprocServer32" -Name '(default)' -Value "$env:windir\System32\ControllerUnlockCP.dll"
 Set-ItemProperty -Path "$k1\InprocServer32" -Name 'ThreadingModel' -Value 'Both'
 
 $k2 = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\$clsid"
 New-Item -Path $k2 -Force | Out-Null
-Set-ItemProperty -Path $k2 -Name '(default)' -Value 'MoonlightUnlock'
+Set-ItemProperty -Path $k2 -Name '(default)' -Value 'ControllerUnlock'
 
-# lock-watcher: runs in your session, locks 10 s after the stream is lost (only after a combo unlock)
+# --- Auto-lock watcher ---------------------------------------------------------------------------
+# A scheduled task that starts ControllerUnlock.exe when you sign in. It is only enabled when
+# "Start at sign-in" is chosen in the Settings app; by default you start the watcher yourself.
+Get-Process -Name 'ControllerUnlock' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+$startMode = 'click'
+try {
+    $settingsFile = Join-Path $dir 'settings.json'
+    if (Test-Path $settingsFile) {
+        $m = (Get-Content $settingsFile -Raw | ConvertFrom-Json).startMode
+        if ($m) { $startMode = $m }
+    }
+} catch { }
+
 $me   = "$env:USERDOMAIN\$env:USERNAME"
-$act  = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dir\lock-watcher.ps1`""
+$act  = New-ScheduledTaskAction -Execute $watcher -Argument '--background'
 $trg  = New-ScheduledTaskTrigger -AtLogOn -User $me
 $prn  = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
-$set  = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
-Register-ScheduledTask -TaskName 'MoonlightUnlockWatcher' -Action $act -Trigger $trg -Principal $prn -Settings $set -Force | Out-Null
-Start-ScheduledTask -TaskName 'MoonlightUnlockWatcher'
+$set  = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName $taskName -Action $act -Trigger $trg -Principal $prn -Settings $set -Force | Out-Null
+if ($startMode -eq 'boot') {
+    Enable-ScheduledTask -TaskName $taskName | Out-Null
+} else {
+    Disable-ScheduledTask -TaskName $taskName | Out-Null
+}
 
-Write-Host 'Installed. Emergency route: Safe Mode does not load the provider; or delete its registry key under Credential Providers.'
+Write-Host 'Installed. Open Controller Unlock Settings to set your password and button combo.'
+Write-Host 'Emergency route: Safe Mode does not load the provider; or delete its registry key under Credential Providers.'
