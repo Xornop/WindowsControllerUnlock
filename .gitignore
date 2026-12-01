@@ -3,3 +3,5 @@ dist/
 package/
 settings/bin/
 settings/obj/
+watcher/bin/
+watcher/obj/
