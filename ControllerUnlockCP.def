@@ -1,4 +1,4 @@
-LIBRARY MoonlightUnlockCP
+LIBRARY ControllerUnlockCP
 EXPORTS
     DllGetClassObject PRIVATE
     DllCanUnloadNow   PRIVATE
